@@ -1,0 +1,1 @@
+{ "name": "JumpBit.Game", "rootNamespace": "JumpBit", "references": ["JumpBit.Core", "Unity.InputSystem", "UnityEngine.UI"], "autoReferenced": true }

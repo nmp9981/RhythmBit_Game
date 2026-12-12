@@ -1,0 +1,1 @@
+{ "name": "JumpBit.Editor", "rootNamespace": "JumpBit.EditorTools", "references": ["JumpBit.Core", "JumpBit.Game"], "includePlatforms": ["Editor"], "autoReferenced": true }

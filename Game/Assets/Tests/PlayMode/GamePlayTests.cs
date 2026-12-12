@@ -1,0 +1,148 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using JumpBit;
+using JumpBit.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+/// <summary>실제 장면에서 키패드 신호를 넣어 한 곡을 끝까지 돌린다(약 65초).</summary>
+public class GamePlayTests
+{
+    static readonly Key[] Numpad =
+    {
+        Key.Numpad1, Key.Numpad2, Key.Numpad3, Key.Numpad4, Key.Numpad5,
+        Key.Numpad6, Key.Numpad7, Key.Numpad8, Key.Numpad9,
+    };
+
+    InputSettings.BackgroundBehavior _background;
+    InputSettings.EditorInputBehaviorInPlayMode _editorBehavior;
+    Keyboard _keyboard;
+
+    [SetUp]
+    public void SetUp()
+    {
+        // 창에 포커스가 없어도 시험 키 입력을 받게 한다.
+        _background = InputSystem.settings.backgroundBehavior;
+        _editorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
+        InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        InputSystem.settings.editorInputBehaviorInPlayMode =
+            InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        _keyboard = InputSystem.AddDevice<Keyboard>("TestKeyboard");
+        AudioListener.volume = 0;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        InputSystem.RemoveDevice(_keyboard);
+        InputSystem.settings.backgroundBehavior = _background;
+        InputSystem.settings.editorInputBehaviorInPlayMode = _editorBehavior;
+        AudioListener.volume = 1;
+    }
+
+    void Press(int pad) => InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Numpad[pad - 1]));
+    void Release() => InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+
+    [UnityTest, Timeout(120000)]
+    public IEnumerator 한_곡을_끝까지_플레이한다()
+    {
+        SceneManager.LoadScene("Game");
+        yield return null;
+        yield return null;
+        var game = Object.FindFirstObjectByType<GameController>();
+        Assert.AreEqual(GameState.Ready, game.State);
+        yield return Capture("1-ready");
+
+        Press(1);
+        yield return null;
+        yield return null;
+        Assert.AreEqual(GameState.Ready, game.State, "가운데 칸으로만 시작한다");
+        Release();
+        yield return null;
+        Press(5);
+        yield return null;
+        yield return null;
+        Assert.AreEqual(GameState.Playing, game.State);
+        Release();
+
+        var judged = new List<Judgement>();
+        game.Judged += judged.Add;
+        var music = Object.FindFirstObjectByType<AudioSource>();
+        var notes = game.Chart.Notes;
+        double maxDrift = 0;
+        bool captured = false;
+
+        // 노트 번호를 5로 나눈 나머지: 3이면 0.11초 늦게(Good), 4면 밟지 않음(Miss), 나머지는 제때(Perfect).
+        for (int i = 0; i < notes.Count; i++)
+        {
+            double delay = i % 5 == 3 ? 0.11 : 0;
+            while (game.SongTime < notes[i].Time + delay)
+            {
+                if (music.isPlaying && game.SongTime > 1)
+                    maxDrift = System.Math.Max(maxDrift,
+                        System.Math.Abs(game.SongTime - (double)music.timeSamples / music.clip.frequency));
+                if (!captured && i == 7 && notes[i].Time - game.SongTime < 0.35)
+                {
+                    captured = true;
+                    yield return Capture("2-playing");
+                }
+                yield return null;
+            }
+            if (i % 5 == 4) continue;
+            Press(notes[i].Pad);
+            yield return null;
+            Release();
+            yield return null;
+            if (i == 10) yield return Capture("3-judged");
+        }
+
+        double limit = Time.realtimeSinceStartupAsDouble + 15;
+        while (game.State == GameState.Playing && Time.realtimeSinceStartupAsDouble < limit) yield return null;
+        Assert.AreEqual(GameState.Result, game.State);
+        yield return Capture("4-result");
+
+        Debug.Log($"[시험] Perfect {game.Score.Perfect} Good {game.Score.Good} Miss {game.Score.Miss} " +
+                  $"평균 오차 {game.Score.AverageError * 1000:F1}ms, 음악과 시계의 최대 차이 {maxDrift * 1000:F1}ms");
+        Assert.AreEqual(49, judged.Count);
+        Assert.AreEqual(30, game.Score.Perfect);
+        Assert.AreEqual(10, game.Score.Good);
+        Assert.AreEqual(9, game.Score.Miss);
+        Assert.Greater(maxDrift, 0, "음악이 실제로 재생되어야 한다");
+        Assert.Less(maxDrift, 0.05, "노래 시각이 실제 재생 위치와 맞아야 한다");
+
+        // 결과 화면에서 다시 시작
+        yield return new WaitForSecondsRealtime(2.2f);
+        Press(5);
+        yield return null;
+        yield return null;
+        Assert.AreEqual(GameState.Playing, game.State);
+        Assert.AreEqual(0, game.Score.Points);
+        Release();
+        yield return null;
+    }
+
+    static IEnumerator Capture(string name)
+    {
+        yield return null;
+        var camera = Camera.main;
+        var target = new RenderTexture(1920, 1080, 24);
+        camera.targetTexture = target;
+        Canvas.ForceUpdateCanvases();
+        yield return null; // 화면 크기에 맞춘 배치가 반영될 시간
+        camera.Render();
+        RenderTexture.active = target;
+        var image = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+        image.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0);
+        RenderTexture.active = null;
+        camera.targetTexture = null;
+        Directory.CreateDirectory("Logs/Captures");
+        File.WriteAllBytes($"Logs/Captures/{name}.png", image.EncodeToPNG());
+        Object.Destroy(image);
+        Object.Destroy(target);
+    }
+}

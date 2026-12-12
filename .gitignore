@@ -1,0 +1,22 @@
+# Unity가 다시 만드는 파일
+Game/[Ll]ibrary/
+Game/[Tt]emp/
+Game/[Oo]bj/
+Game/[Bb]uild/
+Game/[Bb]uilds/
+Game/[Ll]ogs/
+Game/[Uu]ser[Ss]ettings/
+Game/MemoryCaptures/
+Game/.vs/
+Game/.idea/
+Game/*.csproj
+Game/*.sln
+Game/*.slnx
+Game/*.user
+Game/*.pidb
+Game/*.booproj
+Game/*.unityproj
+Game/*.apk
+*.tmp
+.DS_Store
+Thumbs.db
