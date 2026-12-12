@@ -45,7 +45,7 @@ public class GamePlayTests
         AudioListener.volume = 1;
     }
 
-    void Press(int pad) => InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Numpad[pad - 1]));
+    void Press(int pad) => InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Numpad[KeypadInput.NumpadOf(pad) - 1]));
     void Release() => InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
 
     [UnityTest, Timeout(120000)]
@@ -78,9 +78,10 @@ public class GamePlayTests
         bool captured = false;
 
         // 노트 번호를 5로 나눈 나머지: 3이면 0.11초 늦게(Good), 4면 밟지 않음(Miss), 나머지는 제때(Perfect).
+        // 장면에 넣은 입력 지연 보정값만큼 더 늦게 눌러야 판정 오차가 위와 같아진다.
         for (int i = 0; i < notes.Count; i++)
         {
-            double delay = i % 5 == 3 ? 0.11 : 0;
+            double delay = (i % 5 == 3 ? 0.11 : 0) + game.InputLatency;
             while (game.SongTime < notes[i].Time + delay)
             {
                 if (music.isPlaying && game.SongTime > 1)

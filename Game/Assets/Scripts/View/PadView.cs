@@ -14,7 +14,7 @@ namespace JumpBit
         static readonly Color NoteColor = new Color(0.10f, 0.75f, 0.95f);
 
         Image _frame, _note, _flash;
-        Text _label;
+        Text _label, _number;
         Color _flashColor;
         float _flashLeft, _pressLeft;
 
@@ -25,6 +25,9 @@ namespace JumpBit
             view._frame = frame;
             view._note = Ui.Image("Note", frame.transform, Vector2.zero, new Vector2(size, size), NoteColor);
             view._flash = Ui.Image("Flash", frame.transform, Vector2.zero, new Vector2(size, size), Color.clear);
+            view._number = Ui.Text("Number", frame.transform, Vector2.zero, new Vector2(size, size), 150, font);
+            view._number.text = pad.ToString();
+            view._number.color = new Color(1f, 1f, 1f, 0.35f);
             view._label = Ui.Text("Label", frame.transform, Vector2.zero, new Vector2(size, size), 68, font);
             view._label.color = new Color(0.04f, 0.05f, 0.10f);
             view.Render(0, 0);
@@ -74,6 +77,8 @@ namespace JumpBit
             flash.a = _flashLeft / FlashSeconds;
             _flash.color = flash;
             _label.enabled = _flashLeft > 0;
+            // 판정 글자가 보이는 동안은 칸 번호를 숨긴다.
+            _number.enabled = !_label.enabled;
         }
     }
 }

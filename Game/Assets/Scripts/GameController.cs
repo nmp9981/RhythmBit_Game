@@ -37,6 +37,7 @@ namespace JumpBit
         public Chart Chart { get; private set; }
         public ScoreBoard Score => _judge?.Score;
         public FloorView View => _view;
+        public double InputLatency => inputLatency;
         public double SongTime => _clock?.ToSongTime(Time.realtimeSinceStartupAsDouble) ?? 0;
         public event Action<Judgement> Judged;
 

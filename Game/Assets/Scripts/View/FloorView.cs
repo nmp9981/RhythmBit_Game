@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace JumpBit
 {
-    /// <summary>3×3 발판과 점수판. 칸 배치는 키패드와 같다(7 8 9가 위쪽).</summary>
+    /// <summary>3×3 발판과 점수판. 칸 번호는 위쪽 줄부터 1 2 3 / 4 5 6 / 7 8 9 이다.</summary>
     public sealed class FloorView : MonoBehaviour
     {
         const float PadSize = 320, PadGap = 20, SideX = 720, SideWidth = 400;
@@ -29,7 +29,7 @@ namespace JumpBit
             var font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Arial" }, 44);
             for (int i = 0; i < 9; i++)
             {
-                var position = new Vector2(i % 3 - 1, i / 3 - 1) * (PadSize + PadGap);
+                var position = new Vector2(i % 3 - 1, 1 - i / 3) * (PadSize + PadGap);
                 _pads[i] = PadView.Create(transform, i + 1, position, PadSize, font);
             }
             var side = new Vector2(SideWidth, 900);
