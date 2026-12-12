@@ -48,6 +48,41 @@ public class GamePlayTests
     void Press(int pad) => InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Numpad[KeypadInput.NumpadOf(pad) - 1]));
     void Release() => InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
 
+    [UnityTest]
+    public IEnumerator 곡을_고르고_시작한다()
+    {
+        SceneManager.LoadScene("Game");
+        yield return null;
+        yield return null;
+        var game = Object.FindFirstObjectByType<GameController>();
+        Assert.AreEqual(2, game.SongCount);
+        Assert.AreEqual("첫 걸음", game.Chart.Title, "BPM 이 낮은 곡이 먼저 나온다");
+
+        IEnumerator Step(int pad)
+        {
+            Press(pad);
+            yield return null;
+            yield return null;
+            Release();
+            yield return null;
+        }
+
+        yield return Step(6);
+        Assert.AreEqual("달리기", game.Chart.Title);
+        yield return Capture("0-select");
+        yield return Step(6);
+        Assert.AreEqual("첫 걸음", game.Chart.Title, "끝에서 처음으로 돌아간다");
+        yield return Step(4);
+        Assert.AreEqual("달리기", game.Chart.Title, "처음에서 끝으로 돌아간다");
+        Assert.AreEqual(GameState.Ready, game.State);
+
+        yield return Step(5);
+        Assert.AreEqual(GameState.Playing, game.State);
+        var music = System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None), a => a.clip != null);
+        Assert.AreEqual("Run", music.clip.name, "고른 곡의 음악을 튼다");
+        Assert.AreEqual(137, game.Chart.Notes.Count);
+    }
+
     [UnityTest, Timeout(120000)]
     public IEnumerator 한_곡을_끝까지_플레이한다()
     {

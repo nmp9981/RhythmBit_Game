@@ -8,7 +8,6 @@ namespace JumpBit.EditorTools
     public static class ProjectSetup
     {
         public const string ScenePath = "Assets/Scenes/Game.unity";
-        const string ChartPath = "Assets/Charts/FirstStep.txt";
 
         [MenuItem("JumpBit/게임 장면 다시 만들기")]
         static void RunFromMenu()
@@ -17,15 +16,24 @@ namespace JumpBit.EditorTools
                 Run();
         }
 
+        /// <summary>시험용 곡을 만들고 지연 없이 바로 재생되게 불러오기 설정을 맞춘다.</summary>
+        public static void GenerateSongs()
+        {
+            TestSongGenerator.GenerateAll();
+            foreach (string name in TestSongGenerator.Names)
+            {
+                var importer = (AudioImporter)AssetImporter.GetAtPath(TestSongGenerator.PathOf(name));
+                var settings = importer.defaultSampleSettings;
+                settings.loadType = AudioClipLoadType.DecompressOnLoad;
+                settings.preloadAudioData = true;
+                importer.defaultSampleSettings = settings;
+                importer.SaveAndReimport();
+            }
+        }
+
         public static void Run()
         {
-            TestSongGenerator.Generate();
-            var importer = (AudioImporter)AssetImporter.GetAtPath(TestSongGenerator.Path);
-            var settings = importer.defaultSampleSettings;
-            settings.loadType = AudioClipLoadType.DecompressOnLoad;
-            settings.preloadAudioData = true;
-            importer.defaultSampleSettings = settings;
-            importer.SaveAndReimport();
+            GenerateSongs();
 
             PlayerSettings.companyName = "JumpBit";
             PlayerSettings.productName = "JumpBit";
@@ -49,10 +57,8 @@ namespace JumpBit.EditorTools
             var game = new GameObject("Game");
             var music = game.AddComponent<AudioSource>();
             music.playOnAwake = false;
-            music.clip = AssetDatabase.LoadAssetAtPath<AudioClip>(TestSongGenerator.Path);
             var input = game.AddComponent<KeypadInput>();
-            game.AddComponent<GameController>().Configure(
-                AssetDatabase.LoadAssetAtPath<TextAsset>(ChartPath), music, input, camera);
+            game.AddComponent<GameController>().Configure(music, input, camera);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };

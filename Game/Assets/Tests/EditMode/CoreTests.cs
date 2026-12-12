@@ -77,14 +77,16 @@ public class CoreTests
     public void 잘못된_채보는_거부한다(string text) =>
         Assert.Throws<FormatException>(() => Chart.Parse(text));
 
-    [Test]
-    public void 첫_곡은_발로_따라갈_수_있다()
+    [TestCase("FirstStep", "첫 걸음", 110)]
+    [TestCase("Run", "달리기", 137)]
+    public void 곡마다_발로_따라갈_수_있다(string name, string title, int count)
     {
-        var chart = Chart.Parse(File.ReadAllText("Assets/Charts/FirstStep.txt"));
-        Assert.AreEqual(110, chart.Notes.Count);
+        var chart = Chart.Parse(File.ReadAllText($"Assets/Resources/Songs/{name}.txt"));
+        Assert.AreEqual(title, chart.Title);
+        Assert.AreEqual(count, chart.Notes.Count);
         foreach (var (a, b) in chart.Notes.Zip(chart.Notes.Skip(1), (a, b) => (a, b)))
         {
-            Assert.GreaterOrEqual(b.Time - a.Time, 0.25, "노트 간격은 0.25초 이상");
+            Assert.GreaterOrEqual(b.Time - a.Time, 0.2, "노트 간격은 0.2초 이상");
             Assert.AreNotEqual(a.Pad, b.Pad, "같은 칸을 연달아 밟지 않는다");
             int dx = Math.Abs((a.Pad - 1) % 3 - (b.Pad - 1) % 3), dy = Math.Abs((a.Pad - 1) / 3 - (b.Pad - 1) / 3);
             Assert.LessOrEqual(Math.Max(dx, dy), 1, "한 번에 이웃 칸까지만 움직인다");

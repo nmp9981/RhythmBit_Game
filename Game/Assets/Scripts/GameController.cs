@@ -6,14 +6,25 @@ namespace JumpBit
 {
     public enum GameState { Ready, Playing, Result }
 
-    /// <summary>입력, 시계, 판정, 화면을 잇는다. 시작과 다시 하기도 5번 칸을 밟아서 한다.</summary>
+    /// <summary>곡 하나: 같은 이름의 채보(.txt)와 음악(.wav)을 Resources/Songs 에서 읽는다.</summary>
+    public sealed class Song
+    {
+        public string Name;
+        public Chart Chart;
+        public AudioClip Clip;
+    }
+
+    /// <summary>
+    /// 입력, 시계, 판정, 화면을 잇는다. 발판만으로 조작한다.
+    /// 곡 선택: 4번·6번 칸으로 고르고 5번 칸으로 시작. 결과: 5번은 다시 하기, 4번·6번은 곡 선택.
+    /// </summary>
     public sealed class GameController : MonoBehaviour
     {
-        const int StartPad = 5;
+        const int StartPad = 5, PrevPad = 4, NextPad = 6;
+        const string SongFolder = "Songs";
         const double LeadInSeconds = 3.0;
         const double ResultLockSeconds = 2.0;
 
-        [SerializeField] TextAsset chartFile;
         [SerializeField] AudioSource music;
         [SerializeField] PadInput input;
         [SerializeField] Camera targetCamera;
@@ -39,9 +50,13 @@ namespace JumpBit
         SongClock _clock;
         Judge _judge;
         double _resultAt;
+        Song[] _songs;
+        int _selected;
 
         public GameState State { get; private set; } = GameState.Ready;
-        public Chart Chart { get; private set; }
+        public Song CurrentSong => _songs[_selected];
+        public Chart Chart => CurrentSong.Chart;
+        public int SongCount => _songs.Length;
         public ScoreBoard Score => _judge?.Score;
         public GameView View => _view;
         public JudgeSounds Sounds => _sounds;
@@ -49,14 +64,14 @@ namespace JumpBit
         public double SongTime => _clock?.ToSongTime(Time.realtimeSinceStartupAsDouble) ?? 0;
         public event Action<Judgement> Judged;
 
-        public void Configure(TextAsset chart, AudioSource source, PadInput padInput, Camera cam)
+        public void Configure(AudioSource source, PadInput padInput, Camera cam)
         {
-            chartFile = chart; music = source; input = padInput; targetCamera = cam;
+            music = source; input = padInput; targetCamera = cam;
         }
 
         void Awake()
         {
-            Chart = Chart.Parse(chartFile.text);
+            _songs = LoadSongs();
             _view = new GameObject("GameView").AddComponent<GameView>();
             _view.Build(targetCamera);
             _sounds = new JudgeSounds(gameObject, sfxVolume);
@@ -71,8 +86,42 @@ namespace JumpBit
             _view.ShowPress(pad);
             if (State == GameState.Playing)
                 _judge.Hit(pad, _clock.ToSongTime(realtime) - inputLatency);
-            else if (pad == StartPad && (State == GameState.Ready || realtime - _resultAt > ResultLockSeconds))
-                StartSong();
+            else if (State == GameState.Ready)
+            {
+                if (pad == StartPad) StartSong();
+                else if (pad == PrevPad) Select(_selected - 1);
+                else if (pad == NextPad) Select(_selected + 1);
+            }
+            else if (realtime - _resultAt > ResultLockSeconds)
+            {
+                if (pad == StartPad) StartSong();
+                else if (pad == PrevPad || pad == NextPad) ShowReady();
+            }
+        }
+
+        void Select(int index)
+        {
+            _selected = (index % _songs.Length + _songs.Length) % _songs.Length;
+            ShowReady();
+        }
+
+        /// <summary>Resources/Songs 의 채보마다 같은 이름의 음악을 찾아 BPM 이 낮은 곡부터 늘어놓는다.</summary>
+        static Song[] LoadSongs()
+        {
+            var songs = new System.Collections.Generic.List<Song>();
+            foreach (var text in Resources.LoadAll<TextAsset>(SongFolder))
+            {
+                var clip = Resources.Load<AudioClip>($"{SongFolder}/{text.name}");
+                if (clip == null)
+                {
+                    Debug.LogError($"[JumpBit] {text.name}.txt 와 같은 이름의 음악 파일이 없어 곡 목록에서 뺍니다.");
+                    continue;
+                }
+                songs.Add(new Song { Name = text.name, Chart = Chart.Parse(text.text), Clip = clip });
+            }
+            if (songs.Count == 0) throw new InvalidOperationException("Resources/Songs 에 곡이 없습니다.");
+            songs.Sort((a, b) => a.Chart.Bpm != b.Chart.Bpm ? a.Chart.Bpm.CompareTo(b.Chart.Bpm) : string.CompareOrdinal(a.Name, b.Name));
+            return songs.ToArray();
         }
 
         void StartSong()
@@ -80,6 +129,7 @@ namespace JumpBit
             double dspNow = AudioSettings.dspTime;
             double dspStart = dspNow + LeadInSeconds;
             music.Stop();
+            music.clip = CurrentSong.Clip;
             music.PlayScheduled(dspStart);
             _clock = new SongClock(dspStart, dspNow, Time.realtimeSinceStartupAsDouble);
             _judge = new Judge(Chart.Notes, perfectWindow, goodWindow);
@@ -101,8 +151,14 @@ namespace JumpBit
             if (State != GameState.Playing)
             {
                 for (int pad = 1; pad <= 9; pad++) _view.Pad(pad).Render(0, 0);
-                // 대기 화면에서는 시작 칸만 천천히 깜빡인다.
-                _view.Pad(StartPad).Render(0, Mathf.PingPong(Time.unscaledTime, 1));
+                // 대기 화면에서는 시작 칸과 곡 고르기 칸만 천천히 깜빡인다.
+                float blink = Mathf.PingPong(Time.unscaledTime, 1);
+                _view.Pad(StartPad).Render(0, blink);
+                if (State == GameState.Ready)
+                {
+                    _view.Pad(PrevPad).Render(0, blink * 0.5f);
+                    _view.Pad(NextPad).Render(0, blink * 0.5f);
+                }
                 _view.Lanes.Tick();
                 return;
             }
@@ -145,8 +201,11 @@ namespace JumpBit
         void ShowReady()
         {
             State = GameState.Ready;
-            _view.SetHud($"{Chart.Title}    {Chart.Bpm} BPM    노트 {Chart.Notes.Count}개", "");
-            _view.Lanes.SetMessage("노트가 빨간 선에 닿거나\n발판이 꽉 차는 순간에 밟기\n\n가운데 5번 칸을 밟으면 시작\n(키패드 5 또는 S)");
+            _view.Clear();
+            _view.SetHud("곡 선택", $"{_selected + 1} / {_songs.Length}");
+            _view.Lanes.SetMessage(
+                $"◀ 4번          6번 ▶\n\n{Chart.Title}\n{Chart.Bpm} BPM    노트 {Chart.Notes.Count}개    {Math.Round(CurrentSong.Clip.length)}초\n\n" +
+                "노트가 빨간 선에 닿거나\n발판이 꽉 차는 순간에 밟기\n\n가운데 5번 칸을 밟으면 시작");
         }
 
         void ShowResult()
@@ -158,7 +217,7 @@ namespace JumpBit
             string timing = ms == 0 ? "평균 오차 0ms" : $"평균 {Math.Abs(ms)}ms {(ms > 0 ? "늦음" : "빠름")}";
             _view.SetHud($"{Chart.Title}    점수 {s.Points} / {Chart.Notes.Count * 100}",
                 $"Perfect {s.Perfect}    Good {s.Good}    Miss {s.Miss}");
-            _view.Lanes.SetMessage($"결과\n\n점수 {s.Points} / {Chart.Notes.Count * 100}\n최대 콤보 {s.MaxCombo}\n{timing}\n\n가운데 5번 칸을 밟으면 다시");
+            _view.Lanes.SetMessage($"결과\n\n점수 {s.Points} / {Chart.Notes.Count * 100}\n최대 콤보 {s.MaxCombo}\n{timing}\n\n5번: 다시 하기\n4번·6번: 곡 선택");
         }
     }
 }
