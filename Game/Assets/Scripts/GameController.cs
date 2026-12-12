@@ -25,10 +25,13 @@ namespace JumpBit
         [Header("입력 지연 보정(초). 결과의 평균 오차만큼 넣는다")]
         [SerializeField] double inputLatency = 0;
 
-        [Header("노트를 몇 박 전부터 보여 줄지")]
+        [Header("발판: 노트를 몇 박 전부터 보여 줄지")]
         [SerializeField] double approachBeats = 2;
 
-        FloorView _view;
+        [Header("떨어지는 화면: 노트가 맨 위에서 빨간 선까지 오는 시간(초). 작을수록 빠르다")]
+        [SerializeField] double fallSeconds = 1.2;
+
+        GameView _view;
         SongClock _clock;
         Judge _judge;
         double _resultAt;
@@ -36,7 +39,7 @@ namespace JumpBit
         public GameState State { get; private set; } = GameState.Ready;
         public Chart Chart { get; private set; }
         public ScoreBoard Score => _judge?.Score;
-        public FloorView View => _view;
+        public GameView View => _view;
         public double InputLatency => inputLatency;
         public double SongTime => _clock?.ToSongTime(Time.realtimeSinceStartupAsDouble) ?? 0;
         public event Action<Judgement> Judged;
@@ -49,7 +52,7 @@ namespace JumpBit
         void Awake()
         {
             Chart = Chart.Parse(chartFile.text);
-            _view = new GameObject("FloorView").AddComponent<FloorView>();
+            _view = new GameObject("GameView").AddComponent<GameView>();
             _view.Build(targetCamera);
             ShowReady();
         }
@@ -59,7 +62,7 @@ namespace JumpBit
 
         void OnStepped(int pad, double realtime)
         {
-            _view.Pad(pad).ShowPress();
+            _view.ShowPress(pad);
             if (State == GameState.Playing)
                 _judge.Hit(pad, _clock.ToSongTime(realtime) - inputLatency);
             else if (pad == StartPad && (State == GameState.Ready || realtime - _resultAt > ResultLockSeconds))
@@ -75,13 +78,14 @@ namespace JumpBit
             _clock = new SongClock(dspStart, dspNow, Time.realtimeSinceStartupAsDouble);
             _judge = new Judge(Chart.Notes, perfectWindow, goodWindow);
             _judge.Judged += OnJudged;
-            _view.ClearPads();
+            _view.Clear();
+            _view.Lanes.SetMessage("");
             State = GameState.Playing;
         }
 
         void OnJudged(Judgement j)
         {
-            _view.Pad(j.Pad).ShowJudgement(j.Grade);
+            _view.ShowJudgement(j, Score.Combo);
             Judged?.Invoke(j);
         }
 
@@ -92,6 +96,7 @@ namespace JumpBit
                 for (int pad = 1; pad <= 9; pad++) _view.Pad(pad).Render(0, 0);
                 // 대기 화면에서는 시작 칸만 천천히 깜빡인다.
                 _view.Pad(StartPad).Render(0, Mathf.PingPong(Time.unscaledTime, 1));
+                _view.Lanes.Tick();
                 return;
             }
 
@@ -100,12 +105,12 @@ namespace JumpBit
             double now = _clock.ToSongTime(realtime);
             _judge.Advance(now - inputLatency);
             DrawPads(now);
+            _view.Lanes.Draw(Chart, _judge, now, fallSeconds, goodWindow);
+            _view.Lanes.SetMessage(now < 0 ? $"{Math.Ceiling(-now)}" : "");
 
             var s = Score;
-            string right = now < 0
-                ? $"{Math.Ceiling(-now)}"
-                : $"콤보\n{s.Combo}\n\n점수\n{s.Points}";
-            _view.SetText($"{Chart.Title}\n\nPerfect {s.Perfect}\nGood {s.Good}\nMiss {s.Miss}", right);
+            _view.SetHud($"{Chart.Title}    점수 {s.Points}",
+                $"Perfect {s.Perfect}    Good {s.Good}    Miss {s.Miss}");
 
             if (_judge.Finished && now >= music.clip.length) ShowResult();
         }
@@ -133,8 +138,8 @@ namespace JumpBit
         void ShowReady()
         {
             State = GameState.Ready;
-            _view.SetText($"{Chart.Title}\n{Chart.Bpm} BPM\n\n칸이 꽉 차는\n순간에 밟기",
-                "가운데 칸을\n밟으면 시작\n\n키패드 5\n또는 S");
+            _view.SetHud($"{Chart.Title}    {Chart.Bpm} BPM    노트 {Chart.Notes.Count}개", "");
+            _view.Lanes.SetMessage("노트가 빨간 선에 닿거나\n발판이 꽉 차는 순간에 밟기\n\n가운데 5번 칸을 밟으면 시작\n(키패드 5 또는 S)");
         }
 
         void ShowResult()
@@ -144,8 +149,9 @@ namespace JumpBit
             var s = Score;
             double ms = Math.Round(s.AverageError * 1000);
             string timing = ms == 0 ? "평균 오차 0ms" : $"평균 {Math.Abs(ms)}ms {(ms > 0 ? "늦음" : "빠름")}";
-            _view.SetText($"결과\n\nPerfect {s.Perfect}\nGood {s.Good}\nMiss {s.Miss}\n\n최대 콤보 {s.MaxCombo}",
-                $"점수\n{s.Points} / {Chart.Notes.Count * 100}\n\n{timing}\n\n가운데 칸을\n밟으면 다시");
+            _view.SetHud($"{Chart.Title}    점수 {s.Points} / {Chart.Notes.Count * 100}",
+                $"Perfect {s.Perfect}    Good {s.Good}    Miss {s.Miss}");
+            _view.Lanes.SetMessage($"결과\n\n점수 {s.Points} / {Chart.Notes.Count * 100}\n최대 콤보 {s.MaxCombo}\n{timing}\n\n가운데 5번 칸을 밟으면 다시");
         }
     }
 }

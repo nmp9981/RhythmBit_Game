@@ -25,10 +25,10 @@ namespace JumpBit
             view._frame = frame;
             view._note = Ui.Image("Note", frame.transform, Vector2.zero, new Vector2(size, size), NoteColor);
             view._flash = Ui.Image("Flash", frame.transform, Vector2.zero, new Vector2(size, size), Color.clear);
-            view._number = Ui.Text("Number", frame.transform, Vector2.zero, new Vector2(size, size), 150, font);
+            view._number = Ui.Text("Number", frame.transform, Vector2.zero, new Vector2(size, size), Mathf.RoundToInt(size * 0.45f), font);
             view._number.text = pad.ToString();
             view._number.color = new Color(1f, 1f, 1f, 0.35f);
-            view._label = Ui.Text("Label", frame.transform, Vector2.zero, new Vector2(size, size), 68, font);
+            view._label = Ui.Text("Label", frame.transform, Vector2.zero, new Vector2(size, size), Mathf.RoundToInt(size * 0.21f), font);
             view._label.color = new Color(0.04f, 0.05f, 0.10f);
             view.Render(0, 0);
             return view;

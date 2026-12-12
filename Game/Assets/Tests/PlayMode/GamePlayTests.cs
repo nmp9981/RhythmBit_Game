@@ -109,10 +109,11 @@ public class GamePlayTests
 
         Debug.Log($"[시험] Perfect {game.Score.Perfect} Good {game.Score.Good} Miss {game.Score.Miss} " +
                   $"평균 오차 {game.Score.AverageError * 1000:F1}ms, 음악과 시계의 최대 차이 {maxDrift * 1000:F1}ms");
-        Assert.AreEqual(49, judged.Count);
-        Assert.AreEqual(30, game.Score.Perfect);
-        Assert.AreEqual(10, game.Score.Good);
-        Assert.AreEqual(9, game.Score.Miss);
+        int n = notes.Count;
+        Assert.AreEqual(n, judged.Count);
+        Assert.AreEqual(n - n / 5 - (n + 1) / 5, game.Score.Perfect);
+        Assert.AreEqual((n + 1) / 5, game.Score.Good);
+        Assert.AreEqual(n / 5, game.Score.Miss);
         Assert.Greater(maxDrift, 0, "음악이 실제로 재생되어야 한다");
         Assert.Less(maxDrift, 0.05, "노래 시각이 실제 재생 위치와 맞아야 한다");
 
