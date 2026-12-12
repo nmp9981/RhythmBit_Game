@@ -72,7 +72,8 @@ public class GamePlayTests
 
         var judged = new List<Judgement>();
         game.Judged += judged.Add;
-        var music = Object.FindFirstObjectByType<AudioSource>();
+        // 효과음용 AudioSource 도 있으므로 곡이 걸린 쪽을 고른다.
+        var music = System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None), a => a.clip != null);
         var notes = game.Chart.Notes;
         double maxDrift = 0;
         bool captured = false;
@@ -114,6 +115,7 @@ public class GamePlayTests
         Assert.AreEqual(n - n / 5 - (n + 1) / 5, game.Score.Perfect);
         Assert.AreEqual((n + 1) / 5, game.Score.Good);
         Assert.AreEqual(n / 5, game.Score.Miss);
+        Assert.AreEqual(n, game.Sounds.Played, "판정마다 효과음을 한 번씩 낸다");
         Assert.Greater(maxDrift, 0, "음악이 실제로 재생되어야 한다");
         Assert.Less(maxDrift, 0.05, "노래 시각이 실제 재생 위치와 맞아야 한다");
 

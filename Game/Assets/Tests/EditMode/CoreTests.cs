@@ -92,6 +92,19 @@ public class CoreTests
     }
 
     [Test]
+    public void 효과음은_짧고_소리가_깨지지_않는다()
+    {
+        foreach (var samples in new[] { SoundSynth.Perfect(48000), SoundSynth.Good(48000), SoundSynth.Miss(48000) })
+        {
+            Assert.That(samples.Length, Is.InRange(48000 / 20, 48000 / 4), "0.05~0.25초");
+            Assert.LessOrEqual(samples.Max(Math.Abs), 1f);
+            Assert.Greater(samples.Max(Math.Abs), 0.2f, "들릴 만큼 커야 한다");
+            Assert.AreEqual(0f, samples[0], 1e-6f, "시작이 0이어야 딸깍 소리가 없다");
+            Assert.AreEqual(0f, samples[samples.Length - 1], 1e-6f);
+        }
+    }
+
+    [Test]
     public void 계단처럼_늘어나는_오디오_시계도_매끄럽게_따라간다()
     {
         const double step = 512 / 48000.0;

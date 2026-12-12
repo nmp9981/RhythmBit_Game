@@ -28,10 +28,14 @@ namespace JumpBit
         [Header("발판: 노트를 몇 박 전부터 보여 줄지")]
         [SerializeField] double approachBeats = 2;
 
+        [Header("판정 효과음 음량(0~1). 0이면 끈다")]
+        [Range(0, 1)] [SerializeField] float sfxVolume = 0.6f;
+
         [Header("떨어지는 화면: 노트가 맨 위에서 빨간 선까지 오는 시간(초). 작을수록 빠르다")]
         [SerializeField] double fallSeconds = 1.2;
 
         GameView _view;
+        JudgeSounds _sounds;
         SongClock _clock;
         Judge _judge;
         double _resultAt;
@@ -40,6 +44,7 @@ namespace JumpBit
         public Chart Chart { get; private set; }
         public ScoreBoard Score => _judge?.Score;
         public GameView View => _view;
+        public JudgeSounds Sounds => _sounds;
         public double InputLatency => inputLatency;
         public double SongTime => _clock?.ToSongTime(Time.realtimeSinceStartupAsDouble) ?? 0;
         public event Action<Judgement> Judged;
@@ -54,6 +59,7 @@ namespace JumpBit
             Chart = Chart.Parse(chartFile.text);
             _view = new GameObject("GameView").AddComponent<GameView>();
             _view.Build(targetCamera);
+            _sounds = new JudgeSounds(gameObject, sfxVolume);
             ShowReady();
         }
 
@@ -86,6 +92,7 @@ namespace JumpBit
         void OnJudged(Judgement j)
         {
             _view.ShowJudgement(j, Score.Combo);
+            _sounds.Play(j.Grade);
             Judged?.Invoke(j);
         }
 
