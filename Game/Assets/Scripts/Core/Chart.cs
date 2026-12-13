@@ -13,19 +13,22 @@ namespace JumpBit.Core
 
     /// <summary>
     /// 채보. 글 파일 한 줄에 "박 번호  칸 번호"를 적는다. 첫 박은 0이고 소수도 된다.
-    /// 머리글은 "title=", "bpm=", "offset="(첫 박의 노래 시각, 초)이며 #부터는 설명이다.
+    /// 머리글은 "title=", "bpm=", "offset="(첫 박의 노래 시각, 초), "preview="(미리듣기 시작 시각, 초)이며
+    /// #부터는 설명이다.
     /// </summary>
     public sealed class Chart
     {
         public string Title { get; }
         public double Bpm { get; }
         public double Offset { get; }
+        /// <summary>미리듣기를 시작할 노래 시각(초). 채보에 없으면 null 이다.</summary>
+        public double? PreviewTime { get; }
         public IReadOnlyList<Note> Notes { get; }
         public double SecondsPerBeat => 60.0 / Bpm;
 
-        Chart(string title, double bpm, double offset, List<Note> notes)
+        Chart(string title, double bpm, double offset, double? preview, List<Note> notes)
         {
-            Title = title; Bpm = bpm; Offset = offset; Notes = notes;
+            Title = title; Bpm = bpm; Offset = offset; PreviewTime = preview; Notes = notes;
         }
 
         public double BeatAt(double songTime) => (songTime - Offset) / SecondsPerBeat;
@@ -34,6 +37,7 @@ namespace JumpBit.Core
         {
             string title = "";
             double bpm = 0, offset = 0;
+            double? preview = null;
             var rows = new List<(double beat, int pad)>();
             string[] lines = text.TrimStart('﻿').Split('\n');
 
@@ -54,6 +58,7 @@ namespace JumpBit.Core
                         case "title": title = value; break;
                         case "bpm": bpm = Number(value, i); break;
                         case "offset": offset = Number(value, i); break;
+                        case "preview": preview = Number(value, i); break;
                         default: throw Error(i, "모르는 머리글입니다");
                     }
                     continue;
@@ -71,7 +76,7 @@ namespace JumpBit.Core
             var notes = new List<Note>(rows.Count);
             foreach (var (beat, pad) in rows) notes.Add(new Note(offset + beat * 60.0 / bpm, pad));
             notes.Sort((a, b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Pad.CompareTo(b.Pad));
-            return new Chart(title, bpm, offset, notes);
+            return new Chart(title, bpm, offset, preview, notes);
         }
 
         static double Number(string s, int line) =>

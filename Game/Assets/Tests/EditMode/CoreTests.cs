@@ -63,8 +63,10 @@ public class CoreTests
     [Test]
     public void 채보의_박_번호를_시각으로_바꾼다()
     {
-        var chart = Chart.Parse("﻿# 설명\r\ntitle = 곡\r\nbpm = 120\r\noffset = 0.5\r\n4 9\r\n2.5 1 # 끝\r\n");
+        var chart = Chart.Parse("﻿# 설명\r\ntitle = 곡\r\nbpm = 120\r\noffset = 0.5\r\npreview = 12.5\r\n4 9\r\n2.5 1 # 끝\r\n");
         Assert.AreEqual("곡", chart.Title);
+        Assert.AreEqual(12.5, chart.PreviewTime);
+        Assert.IsNull(Chart.Parse("bpm=100\n1 5").PreviewTime, "preview 가 없으면 비워 둔다");
         Assert.AreEqual(1.75, chart.Notes[0].Time, 1e-9);
         Assert.AreEqual(1, chart.Notes[0].Pad);
         Assert.AreEqual(2.5, chart.Notes[1].Time, 1e-9);

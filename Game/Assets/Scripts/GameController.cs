@@ -42,11 +42,17 @@ namespace JumpBit
         [Header("판정 효과음 음량(0~1). 0이면 끈다")]
         [Range(0, 1)] [SerializeField] float sfxVolume = 0.6f;
 
+        [Header("곡 선택 미리듣기: 음량(0~1)과 한 번에 들려줄 길이(초)")]
+        [Range(0, 1)] [SerializeField] float previewVolume = 0.8f;
+        [SerializeField] float previewSeconds = 10f;
+
         [Header("떨어지는 화면: 노트가 맨 위에서 빨간 선까지 오는 시간(초). 작을수록 빠르다")]
         [SerializeField] double fallSeconds = 1.2;
 
         GameView _view;
         JudgeSounds _sounds;
+        AudioSource _preview;
+        float _previewStart;
         SongClock _clock;
         Judge _judge;
         double _resultAt;
@@ -60,6 +66,8 @@ namespace JumpBit
         public ScoreBoard Score => _judge?.Score;
         public GameView View => _view;
         public JudgeSounds Sounds => _sounds;
+        public AudioSource Music => music;
+        public AudioSource Preview => _preview;
         public double InputLatency => inputLatency;
         public double SongTime => _clock?.ToSongTime(Time.realtimeSinceStartupAsDouble) ?? 0;
         public event Action<Judgement> Judged;
@@ -75,6 +83,9 @@ namespace JumpBit
             _view = new GameObject("GameView").AddComponent<GameView>();
             _view.Build(targetCamera);
             _sounds = new JudgeSounds(gameObject, sfxVolume);
+            // 미리듣기는 페이드를 위해 음악과 다른 AudioSource 를 쓴다.
+            _preview = gameObject.AddComponent<AudioSource>();
+            _preview.playOnAwake = false;
             ShowReady();
         }
 
@@ -128,6 +139,7 @@ namespace JumpBit
         {
             double dspNow = AudioSettings.dspTime;
             double dspStart = dspNow + LeadInSeconds;
+            _preview.Stop();
             music.Stop();
             music.clip = CurrentSong.Clip;
             music.PlayScheduled(dspStart);
@@ -160,6 +172,7 @@ namespace JumpBit
                     _view.Pad(NextPad).Render(0, blink * 0.5f);
                 }
                 _view.Lanes.Tick();
+                if (State == GameState.Ready) UpdatePreview();
                 return;
             }
 
@@ -198,13 +211,43 @@ namespace JumpBit
             for (int i = 0; i < 9; i++) _view.Pad(i + 1).Render(approach[i], pulse);
         }
 
+        const float PreviewFadeIn = 0.5f, PreviewFadeOut = 1.0f;
+
+        /// <summary>고른 곡을 미리듣기 시작 시각부터 틀고, 정한 길이가 지나면 처음부터 다시 튼다.</summary>
+        void StartPreview()
+        {
+            var clip = CurrentSong.Clip;
+            float length = Mathf.Min(previewSeconds, clip.length);
+            float start = (float)(Chart.PreviewTime ?? clip.length * 0.3);
+            _previewStart = Mathf.Clamp(start, 0, clip.length - length);
+            _preview.Stop();
+            _preview.clip = clip;
+            _preview.time = _previewStart;
+            _preview.volume = 0;
+            _preview.Play();
+        }
+
+        void UpdatePreview()
+        {
+            float length = Mathf.Min(previewSeconds, _preview.clip.length);
+            float elapsed = _preview.time - _previewStart;
+            if (!_preview.isPlaying || elapsed >= length || elapsed < 0)
+            {
+                StartPreview();
+                return;
+            }
+            float fade = Mathf.Min(1, elapsed / PreviewFadeIn, (length - elapsed) / PreviewFadeOut);
+            _preview.volume = previewVolume * Mathf.Clamp01(fade);
+        }
+
         void ShowReady()
         {
             State = GameState.Ready;
+            StartPreview();
             _view.Clear();
             _view.SetHud("곡 선택", $"{_selected + 1} / {_songs.Length}");
             _view.Lanes.SetMessage(
-                $"◀ 4번          6번 ▶\n\n{Chart.Title}\n{Chart.Bpm} BPM    노트 {Chart.Notes.Count}개    {Math.Round(CurrentSong.Clip.length)}초\n\n" +
+                $"◀ 4번          6번 ▶\n\n{Chart.Title}\n{Chart.Bpm} BPM    노트 {Chart.Notes.Count}개    {Math.Round(CurrentSong.Clip.length)}초\n♪ 미리듣기 중\n\n" +
                 "노트가 빨간 선에 닿거나\n발판이 꽉 차는 순간에 밟기\n\n가운데 5번 칸을 밟으면 시작");
         }
 

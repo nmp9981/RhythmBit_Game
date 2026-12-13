@@ -57,6 +57,11 @@ public class GamePlayTests
         var game = Object.FindFirstObjectByType<GameController>();
         Assert.AreEqual(2, game.SongCount);
         Assert.AreEqual("첫 걸음", game.Chart.Title, "BPM 이 낮은 곡이 먼저 나온다");
+        Assert.IsTrue(game.Preview.isPlaying, "곡 선택 화면에서 미리듣기를 튼다");
+        Assert.AreEqual("FirstStep", game.Preview.clip.name);
+        Assert.AreEqual(30.545f, game.Preview.time, 0.5f, "채보의 preview 시각부터 튼다");
+        yield return new WaitForSecondsRealtime(0.3f);
+        Assert.Greater(game.Preview.volume, 0f, "페이드인으로 소리가 커진다");
 
         IEnumerator Step(int pad)
         {
@@ -69,6 +74,8 @@ public class GamePlayTests
 
         yield return Step(6);
         Assert.AreEqual("달리기", game.Chart.Title);
+        Assert.AreEqual("Run", game.Preview.clip.name, "고른 곡으로 미리듣기를 바꾼다");
+        Assert.AreEqual(33.75f, game.Preview.time, 0.5f);
         yield return Capture("0-select");
         yield return Step(6);
         Assert.AreEqual("첫 걸음", game.Chart.Title, "끝에서 처음으로 돌아간다");
@@ -78,8 +85,8 @@ public class GamePlayTests
 
         yield return Step(5);
         Assert.AreEqual(GameState.Playing, game.State);
-        var music = System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None), a => a.clip != null);
-        Assert.AreEqual("Run", music.clip.name, "고른 곡의 음악을 튼다");
+        Assert.AreEqual("Run", game.Music.clip.name, "고른 곡의 음악을 튼다");
+        Assert.IsFalse(game.Preview.isPlaying, "시작하면 미리듣기를 멈춘다");
         Assert.AreEqual(137, game.Chart.Notes.Count);
     }
 
@@ -107,8 +114,7 @@ public class GamePlayTests
 
         var judged = new List<Judgement>();
         game.Judged += judged.Add;
-        // 효과음용 AudioSource 도 있으므로 곡이 걸린 쪽을 고른다.
-        var music = System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None), a => a.clip != null);
+        var music = game.Music;
         var notes = game.Chart.Notes;
         double maxDrift = 0;
         bool captured = false;
