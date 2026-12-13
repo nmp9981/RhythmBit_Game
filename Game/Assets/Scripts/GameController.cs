@@ -17,6 +17,7 @@ namespace JumpBit
     /// <summary>
     /// 입력, 시계, 판정, 화면을 잇는다. 발판만으로 조작한다.
     /// 곡 선택: 4번·6번 칸으로 고르고 5번 칸으로 시작. 결과: 5번은 다시 하기, 4번·6번은 곡 선택.
+    /// 키보드: Esc 는 곡 선택으로 돌아가기(곡 선택 화면에서는 두 번 눌러 종료), F 는 바닥 화면 전환.
     /// </summary>
     public sealed class GameController : MonoBehaviour
     {
@@ -24,6 +25,7 @@ namespace JumpBit
         const string SongFolder = "Songs";
         const double LeadInSeconds = 3.0;
         const double ResultLockSeconds = 2.0;
+        const double QuitConfirmSeconds = 2.0;
 
         [SerializeField] AudioSource music;
         [SerializeField] PadInput input;
@@ -53,6 +55,9 @@ namespace JumpBit
         JudgeSounds _sounds;
         AudioSource _preview;
         float _previewStart;
+        SystemKeys _keys;
+        double _quitArmedAt = double.NegativeInfinity;
+        bool _quitShown;
         SongClock _clock;
         Judge _judge;
         double _resultAt;
@@ -71,6 +76,8 @@ namespace JumpBit
         public double InputLatency => inputLatency;
         public double SongTime => _clock?.ToSongTime(Time.realtimeSinceStartupAsDouble) ?? 0;
         public event Action<Judgement> Judged;
+        /// <summary>종료하기 직전에 알린다. 에디터에서는 Application.Quit 이 무시된다.</summary>
+        public event Action QuitRequested;
 
         public void Configure(AudioSource source, PadInput padInput, Camera cam)
         {
@@ -86,11 +93,47 @@ namespace JumpBit
             // 미리듣기는 페이드를 위해 음악과 다른 AudioSource 를 쓴다.
             _preview = gameObject.AddComponent<AudioSource>();
             _preview.playOnAwake = false;
+            _keys = gameObject.AddComponent<SystemKeys>();
             ShowReady();
         }
 
-        void OnEnable() => input.Stepped += OnStepped;
-        void OnDisable() => input.Stepped -= OnStepped;
+        void OnEnable()
+        {
+            input.Stepped += OnStepped;
+            _keys.Back += OnBack;
+            _keys.ToggleFloor += OnToggleFloor;
+        }
+
+        void OnDisable()
+        {
+            input.Stepped -= OnStepped;
+            _keys.Back -= OnBack;
+            _keys.ToggleFloor -= OnToggleFloor;
+        }
+
+        void OnToggleFloor() => _view.SetFloorOnMain(!_view.FloorOnMain);
+
+        void OnBack()
+        {
+            if (State == GameState.Playing)
+            {
+                music.Stop();
+                ShowReady();
+            }
+            else if (State == GameState.Result) ShowReady();
+            else if (Time.realtimeSinceStartupAsDouble - _quitArmedAt <= QuitConfirmSeconds)
+            {
+                QuitRequested?.Invoke();
+                Application.Quit();
+            }
+            else
+            {
+                _quitArmedAt = Time.realtimeSinceStartupAsDouble;
+                RefreshReadyText();
+            }
+        }
+
+        bool QuitArmed => Time.realtimeSinceStartupAsDouble - _quitArmedAt <= QuitConfirmSeconds;
 
         void OnStepped(int pad, double realtime)
         {
@@ -162,17 +205,22 @@ namespace JumpBit
         {
             if (State != GameState.Playing)
             {
-                for (int pad = 1; pad <= 9; pad++) _view.Pad(pad).Render(0, 0);
+                for (int pad = 1; pad <= 9; pad++) _view.RenderPad(pad, 0, 0);
                 // 대기 화면에서는 시작 칸과 곡 고르기 칸만 천천히 깜빡인다.
                 float blink = Mathf.PingPong(Time.unscaledTime, 1);
-                _view.Pad(StartPad).Render(0, blink);
+                _view.RenderPad(StartPad, 0, blink);
                 if (State == GameState.Ready)
                 {
-                    _view.Pad(PrevPad).Render(0, blink * 0.5f);
-                    _view.Pad(NextPad).Render(0, blink * 0.5f);
+                    _view.RenderPad(PrevPad, 0, blink * 0.5f);
+                    _view.RenderPad(NextPad, 0, blink * 0.5f);
                 }
                 _view.Lanes.Tick();
-                if (State == GameState.Ready) UpdatePreview();
+                if (State == GameState.Ready)
+                {
+                    UpdatePreview();
+                    // 종료 확인 문구는 시간이 지나면 지운다.
+                    if (_quitShown && !QuitArmed) RefreshReadyText();
+                }
                 return;
             }
 
@@ -187,6 +235,8 @@ namespace JumpBit
             var s = Score;
             _view.SetHud($"{Chart.Title}    점수 {s.Points}",
                 $"Perfect {s.Perfect}    Good {s.Good}    Miss {s.Miss}");
+            _view.SetFloorText(now < 0 ? $"{Chart.Title}\n\n{Math.Ceiling(-now)}" : $"{Chart.Title}\n\n점수\n{s.Points}",
+                s.Combo >= 2 ? $"콤보\n{s.Combo}" : "");
 
             if (_judge.Finished && now >= music.clip.length) ShowResult();
         }
@@ -208,7 +258,7 @@ namespace JumpBit
                 float value = Mathf.Clamp01(1 - (float)(left / approachSeconds));
                 approach[note.Pad - 1] = Mathf.Max(approach[note.Pad - 1], value);
             }
-            for (int i = 0; i < 9; i++) _view.Pad(i + 1).Render(approach[i], pulse);
+            for (int i = 0; i < 9; i++) _view.RenderPad(i + 1, approach[i], pulse);
         }
 
         const float PreviewFadeIn = 0.5f, PreviewFadeOut = 1.0f;
@@ -245,10 +295,20 @@ namespace JumpBit
             State = GameState.Ready;
             StartPreview();
             _view.Clear();
+            RefreshReadyText();
+        }
+
+        /// <summary>곡 선택 화면의 글자만 다시 쓴다. 미리듣기는 건드리지 않는다.</summary>
+        void RefreshReadyText()
+        {
+            _quitShown = QuitArmed;
+            string keys = _quitShown ? "Esc 를 한 번 더 누르면 종료" : "Esc 두 번: 종료    F: 바닥 화면 전환";
             _view.SetHud("곡 선택", $"{_selected + 1} / {_songs.Length}");
             _view.Lanes.SetMessage(
                 $"◀ 4번          6번 ▶\n\n{Chart.Title}\n{Chart.Bpm} BPM    노트 {Chart.Notes.Count}개    {Math.Round(CurrentSong.Clip.length)}초\n♪ 미리듣기 중\n\n" +
-                "노트가 빨간 선에 닿거나\n발판이 꽉 차는 순간에 밟기\n\n가운데 5번 칸을 밟으면 시작");
+                $"노트가 빨간 선에 닿거나\n발판이 꽉 차는 순간에 밟기\n\n가운데 5번 칸을 밟으면 시작\n\n{keys}");
+            _view.SetFloorText($"곡 선택\n{_selected + 1} / {_songs.Length}\n\n{Chart.Title}\n{Chart.Bpm} BPM",
+                "◀ 4    6 ▶\n고르기\n\n5\n시작");
         }
 
         void ShowResult()
@@ -261,6 +321,7 @@ namespace JumpBit
             _view.SetHud($"{Chart.Title}    점수 {s.Points} / {Chart.Notes.Count * 100}",
                 $"Perfect {s.Perfect}    Good {s.Good}    Miss {s.Miss}");
             _view.Lanes.SetMessage($"결과\n\n점수 {s.Points} / {Chart.Notes.Count * 100}\n최대 콤보 {s.MaxCombo}\n{timing}\n\n5번: 다시 하기\n4번·6번: 곡 선택");
+            _view.SetFloorText($"결과\n\n점수\n{s.Points}\n\n최대 콤보\n{s.MaxCombo}", "5\n다시 하기\n\n4 · 6\n곡 선택");
         }
     }
 }

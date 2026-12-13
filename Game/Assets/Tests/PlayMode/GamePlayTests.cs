@@ -48,6 +48,48 @@ public class GamePlayTests
     void Press(int pad) => InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Numpad[KeypadInput.NumpadOf(pad) - 1]));
     void Release() => InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
 
+    IEnumerator Tap(Key key)
+    {
+        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(key));
+        yield return null;
+        yield return null;
+        Release();
+        yield return null;
+    }
+
+    [UnityTest]
+    public IEnumerator Esc와_F_키()
+    {
+        SceneManager.LoadScene("Game");
+        yield return null;
+        yield return null;
+        var game = Object.FindFirstObjectByType<GameController>();
+        bool quit = false;
+        game.QuitRequested += () => quit = true;
+
+        Assert.IsFalse(game.View.FloorOnMain);
+        yield return Tap(Key.F);
+        Assert.IsTrue(game.View.FloorOnMain, "F 로 바닥 화면만 띄운다");
+        Assert.IsTrue(game.View.FloorCamera.enabled);
+        yield return Capture("5-floor", game.View.FloorCamera);
+        yield return Tap(Key.F);
+        Assert.IsFalse(game.View.FloorOnMain, "F 를 다시 누르면 돌아온다");
+
+        yield return Tap(Key.Numpad5);
+        Assert.AreEqual(GameState.Playing, game.State);
+        yield return Tap(Key.Escape);
+        Assert.AreEqual(GameState.Ready, game.State, "곡 중에 Esc 는 곡 선택으로");
+        Assert.IsFalse(game.Music.isPlaying, "곡을 멈춘다");
+        Assert.IsTrue(game.Preview.isPlaying, "미리듣기를 다시 튼다");
+
+        yield return Tap(Key.Escape);
+        Assert.IsFalse(quit, "곡 선택 화면에서 Esc 한 번은 종료하지 않는다");
+        float previewTime = game.Preview.time;
+        yield return Tap(Key.Escape);
+        Assert.IsTrue(quit, "2초 안에 한 번 더 누르면 종료한다");
+        Assert.GreaterOrEqual(game.Preview.time, previewTime, "종료 확인 문구를 띄워도 미리듣기는 처음으로 돌아가지 않는다");
+    }
+
     [UnityTest]
     public IEnumerator 곡을_고르고_시작한다()
     {
@@ -171,10 +213,10 @@ public class GamePlayTests
         yield return null;
     }
 
-    static IEnumerator Capture(string name)
+    static IEnumerator Capture(string name, Camera camera = null)
     {
         yield return null;
-        var camera = Camera.main;
+        camera ??= Camera.main;
         var target = new RenderTexture(1920, 1080, 24);
         camera.targetTexture = target;
         Canvas.ForceUpdateCanvases();
