@@ -14,6 +14,13 @@ namespace JumpBit
             return image;
         }
 
+        public static RawImage RawImage(string name, Transform parent, Vector2 position, Vector2 size)
+        {
+            var image = Place(name, parent, position, size).gameObject.AddComponent<RawImage>();
+            image.raycastTarget = false;
+            return image;
+        }
+
         public static Text Text(string name, Transform parent, Vector2 position, Vector2 size, int fontSize,
             Font font, TextAnchor anchor = TextAnchor.MiddleCenter)
         {

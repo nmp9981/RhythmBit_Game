@@ -57,6 +57,97 @@ public class GamePlayTests
         yield return null;
     }
 
+    const int FrameW = 160, FrameH = 120;
+
+    /// <summary>무늬가 있는 회색 바닥. foot 칸이 있으면 그 칸 안쪽을 어둡게 칠한다(발).</summary>
+    static Color32[] Frame(JumpBit.Core.FloorMapping m, int foot = 0)
+    {
+        var pixels = new Color32[FrameW * FrameH];
+        Vector2[] quad = null;
+        if (foot > 0)
+        {
+            double u0 = (foot - 1) % 3 / 3.0, v0 = (foot - 1) / 3 / 3.0, s = 1 / 3.0;
+            Vector2 P(double u, double v) { var p = m.ToImage(u, v); return new Vector2((float)p.X * FrameW, (float)p.Y * FrameH); }
+            quad = new[] { P(u0, v0), P(u0 + s, v0), P(u0 + s, v0 + s), P(u0, v0 + s) };
+        }
+        for (int y = 0; y < FrameH; y++)
+            for (int x = 0; x < FrameW; x++)
+            {
+                byte g = (byte)(110 + (x * 7 + y * 13) % 40);
+                if (quad != null && Inside(quad, new Vector2(x + 0.5f, y + 0.5f))) g = 20;
+                pixels[y * FrameW + x] = new Color32(g, g, g, 255);
+            }
+        return pixels;
+    }
+
+    static bool Inside(Vector2[] quad, Vector2 p)
+    {
+        int sign = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            var a = quad[i]; var b = quad[(i + 1) % 4];
+            float cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+            int s = cross > 0 ? 1 : cross < 0 ? -1 : 0;
+            if (s == 0) continue;
+            if (sign == 0) sign = s; else if (s != sign) return false;
+        }
+        return true;
+    }
+
+    [UnityTest]
+    public IEnumerator 카메라로_밟은_칸을_찾는다()
+    {
+        SceneManager.LoadScene("Game");
+        yield return null;
+        yield return null;
+        var game = Object.FindFirstObjectByType<GameController>();
+        var cam = game.CameraPad;
+        cam.SaveSettings = false; // 사용자의 저장된 카메라 설정을 건드리지 않는다.
+        cam.UseDevices = false;   // PC 에 있는 실제 카메라 영상이 끼어들지 않게 한다.
+        cam.StopCamera();
+
+        // 칸 맞추기 화면에서 네 모서리를 찍는다. 휴대폰을 비스듬히 둔 것처럼 먼 쪽(위)이 좁다.
+        yield return Tap(Key.Tab);
+        Assert.IsTrue(game.CameraSetup.IsOpen, "Tab 으로 칸 맞추기 화면을 연다");
+        var corners = new[] { new Vector2(0.3f, 0.85f), new Vector2(0.7f, 0.85f), new Vector2(0.9f, 0.1f), new Vector2(0.1f, 0.1f) };
+        foreach (var c in corners) game.CameraSetup.ClickDisplay(c);
+        Assert.IsTrue(cam.Calibrated, "네 모서리를 찍으면 칸 맞추기가 끝난다");
+        for (int i = 0; i < 4; i++) Assert.AreEqual(corners[i], cam.Corners[i]);
+        var m = cam.Mapping;
+
+        var steps = new System.Collections.Generic.List<(int Pad, double Time)>();
+        cam.Stepped += (pad, time) => steps.Add((pad, time));
+        var floor = Frame(m);
+        cam.ProcessFrame(floor, FrameW, FrameH, 10);
+        cam.ProcessFrame(floor, FrameW, FrameH, 10.03);
+        cam.ProcessFrame(Frame(m, 5), FrameW, FrameH, 10.06);
+        yield return null;
+        Assert.AreEqual(1, steps.Count, "5번 칸을 밟음");
+        Assert.AreEqual(5, steps[0].Pad);
+        Assert.AreEqual(10.06 - cam.Latency, steps[0].Time, 1e-9, "카메라 지연만큼 앞당긴 시각");
+        Assert.AreEqual(GameState.Ready, game.State, "칸 맞추기 중에는 5번을 밟아도 곡이 시작되지 않는다");
+        yield return Capture("6-camera-setup");
+
+        cam.ProcessFrame(Frame(m, 5), FrameW, FrameH, 10.09);
+        Assert.AreEqual(1, steps.Count, "계속 서 있으면 다시 알리지 않는다");
+        cam.ProcessFrame(floor, FrameW, FrameH, 10.12);
+
+        yield return Tap(Key.Escape);
+        Assert.IsFalse(game.CameraSetup.IsOpen, "Esc 로 닫는다");
+        Assert.IsTrue(game.Preview.isPlaying, "칸 맞추기를 닫아도 곡 선택 화면 그대로");
+
+        var before = game.CurrentSong;
+        cam.ProcessFrame(Frame(m, 6), FrameW, FrameH, 10.15);
+        yield return null;
+        Assert.AreEqual(6, steps[1].Pad);
+        Assert.AreNotSame(before, game.CurrentSong, "카메라로 6번을 밟으면 다음 곡으로 넘어간다");
+        cam.ProcessFrame(floor, FrameW, FrameH, 10.18);
+        cam.ProcessFrame(Frame(m, 5), FrameW, FrameH, 10.21);
+        yield return null;
+        Assert.AreEqual(GameState.Playing, game.State, "카메라로 5번을 밟으면 곡이 시작된다");
+        game.Music.Stop();
+    }
+
     [UnityTest]
     public IEnumerator Esc와_F_키()
     {

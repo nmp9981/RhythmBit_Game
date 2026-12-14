@@ -154,7 +154,7 @@ namespace JumpBit
         }
 
         // 줄마다 노트와 누를 때의 빛에 쓰는 색. 1~9번이 빨, 주, 노, 연두, 초, 하늘, 파, 남, 보 순서다.
-        static readonly Color[] LightColors =
+        internal static readonly Color[] LightColors =
         {
             new Color(1.00f, 0.18f, 0.18f), new Color(1.00f, 0.55f, 0.10f), new Color(1.00f, 0.90f, 0.15f),
             new Color(0.65f, 0.95f, 0.20f), new Color(0.15f, 0.85f, 0.30f), new Color(0.35f, 0.80f, 1.00f),

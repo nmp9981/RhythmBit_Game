@@ -23,6 +23,7 @@ namespace JumpBit
         readonly PadView[] _pads = new PadView[9], _floorPads = new PadView[9];
         Text _scoreLine, _countLine, _floorLeft, _floorRight;
         GameObject _monitorRoot;
+        bool _monitorHidden;
         Camera _mainCamera;
 
         public LaneView Lanes { get; private set; }
@@ -84,10 +85,17 @@ namespace JumpBit
         public void SetFloorOnMain(bool on)
         {
             FloorOnMain = on;
-            _monitorRoot.SetActive(!on);
+            _monitorRoot.SetActive(!on && !_monitorHidden);
             _mainCamera.enabled = !on;
             FloorCamera.targetDisplay = on || !HasFloorDisplay ? 0 : 1;
             FloorCamera.enabled = on || HasFloorDisplay;
+        }
+
+        /// <summary>모니터 화면을 잠시 숨긴다(카메라 칸 맞추기 화면을 띄울 때).</summary>
+        public void SetMonitorHidden(bool hidden)
+        {
+            _monitorHidden = hidden;
+            _monitorRoot.SetActive(!FloorOnMain && !hidden);
         }
 
         public void RenderPad(int pad, float approach, float beatPulse)

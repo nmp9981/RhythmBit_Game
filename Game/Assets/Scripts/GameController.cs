@@ -17,7 +17,8 @@ namespace JumpBit
     /// <summary>
     /// 입력, 시계, 판정, 화면을 잇는다. 발판만으로 조작한다.
     /// 곡 선택: 4번·6번 칸으로 고르고 5번 칸으로 시작. 결과: 5번은 다시 하기, 4번·6번은 곡 선택.
-    /// 키보드: Esc 는 곡 선택으로 돌아가기(곡 선택 화면에서는 두 번 눌러 종료), F 는 바닥 화면 전환.
+    /// 키보드: Esc 는 곡 선택으로 돌아가기(곡 선택 화면에서는 두 번 눌러 종료), F 는 바닥 화면 전환,
+    /// Tab 은 카메라 칸 맞추기(곡 선택 화면에서만). 키보드와 카메라 입력은 함께 쓴다.
     /// </summary>
     public sealed class GameController : MonoBehaviour
     {
@@ -56,6 +57,8 @@ namespace JumpBit
         AudioSource _preview;
         float _previewStart;
         SystemKeys _keys;
+        CameraInput _cameraInput;
+        CameraSetupView _cameraSetup;
         double _quitArmedAt = double.NegativeInfinity;
         bool _quitShown;
         SongClock _clock;
@@ -74,6 +77,8 @@ namespace JumpBit
         public AudioSource Music => music;
         public AudioSource Preview => _preview;
         public double InputLatency => inputLatency;
+        public CameraInput CameraPad => _cameraInput;
+        public CameraSetupView CameraSetup => _cameraSetup;
         public double SongTime => _clock?.ToSongTime(Time.realtimeSinceStartupAsDouble) ?? 0;
         public event Action<Judgement> Judged;
         /// <summary>종료하기 직전에 알린다. 에디터에서는 Application.Quit 이 무시된다.</summary>
@@ -94,28 +99,55 @@ namespace JumpBit
             _preview = gameObject.AddComponent<AudioSource>();
             _preview.playOnAwake = false;
             _keys = gameObject.AddComponent<SystemKeys>();
+            _cameraInput = gameObject.AddComponent<CameraInput>();
+            _cameraSetup = CameraSetupView.Create(_cameraInput, targetCamera);
             ShowReady();
         }
 
         void OnEnable()
         {
             input.Stepped += OnStepped;
+            _cameraInput.Stepped += OnStepped;
             _keys.Back += OnBack;
             _keys.ToggleFloor += OnToggleFloor;
+            _keys.ToggleCamera += OnToggleCamera;
         }
 
         void OnDisable()
         {
             input.Stepped -= OnStepped;
+            _cameraInput.Stepped -= OnStepped;
             _keys.Back -= OnBack;
             _keys.ToggleFloor -= OnToggleFloor;
+            _keys.ToggleCamera -= OnToggleCamera;
         }
 
-        void OnToggleFloor() => _view.SetFloorOnMain(!_view.FloorOnMain);
+        void OnToggleFloor()
+        {
+            if (!_cameraSetup.IsOpen) _view.SetFloorOnMain(!_view.FloorOnMain);
+        }
+
+        void OnToggleCamera()
+        {
+            if (_cameraSetup.IsOpen) CloseCameraSetup();
+            else if (State == GameState.Ready)
+            {
+                _view.SetFloorOnMain(false); // 칸 맞추기 화면은 모니터 카메라로 띄운다.
+                _view.SetMonitorHidden(true);
+                _cameraSetup.Open();
+            }
+        }
+
+        void CloseCameraSetup()
+        {
+            _cameraSetup.Close();
+            _view.SetMonitorHidden(false);
+        }
 
         void OnBack()
         {
-            if (State == GameState.Playing)
+            if (_cameraSetup.IsOpen) CloseCameraSetup();
+            else if (State == GameState.Playing)
             {
                 music.Stop();
                 ShowReady();
@@ -138,6 +170,7 @@ namespace JumpBit
         void OnStepped(int pad, double realtime)
         {
             _view.ShowPress(pad);
+            if (_cameraSetup.IsOpen) return; // 칸 맞추기 중에는 밟아 봐도 곡이 시작되지 않는다.
             if (State == GameState.Playing)
                 _judge.Hit(pad, _clock.ToSongTime(realtime) - inputLatency);
             else if (State == GameState.Ready)
@@ -302,7 +335,7 @@ namespace JumpBit
         void RefreshReadyText()
         {
             _quitShown = QuitArmed;
-            string keys = _quitShown ? "Esc 를 한 번 더 누르면 종료" : "Esc 두 번: 종료    F: 바닥 화면 전환";
+            string keys = _quitShown ? "Esc 를 한 번 더 누르면 종료" : "Esc 두 번: 종료    F: 바닥 화면    Tab: 카메라";
             _view.SetHud("곡 선택", $"{_selected + 1} / {_songs.Length}");
             _view.Lanes.SetMessage(
                 $"◀ 4번          6번 ▶\n\n{Chart.Title}\n{Chart.Bpm} BPM    노트 {Chart.Notes.Count}개    {Math.Round(CurrentSong.Clip.length)}초\n♪ 미리듣기 중\n\n" +
