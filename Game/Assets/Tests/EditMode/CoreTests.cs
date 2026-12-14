@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using JumpBit.Core;
@@ -80,7 +80,7 @@ public class CoreTests
         Assert.Throws<FormatException>(() => Chart.Parse(text));
 
     [TestCase("FirstStep", "첫 걸음", 110)]
-    [TestCase("Run", "달리기", 137)]
+    [TestCase("Heartbeat", "두근두근", 124)]
     public void 곡마다_발로_따라갈_수_있다(string name, string title, int count)
     {
         var chart = Chart.Parse(File.ReadAllText($"Assets/Resources/Songs/{name}.txt"));

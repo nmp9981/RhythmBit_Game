@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 
 namespace JumpBit.EditorTools
@@ -31,21 +32,17 @@ namespace JumpBit.EditorTools
                 Name = "FirstStep", Bpm = 110, Beats = 110, HatsPerBeat = 2, Seed = 1,
                 Chords = new[] { new[] { 57, 60, 64 }, new[] { 53, 57, 60 }, new[] { 48, 52, 55 }, new[] { 55, 59, 62 } },
             },
-            // 달리기: 128BPM, 60초, C - G - Am - F
-            new Recipe
-            {
-                Name = "Run", Bpm = 128, Beats = 128, HatsPerBeat = 4, Seed = 2,
-                Chords = new[] { new[] { 60, 64, 67 }, new[] { 55, 59, 62 }, new[] { 57, 60, 64 }, new[] { 53, 57, 60 } },
-            },
         };
 
         public static string PathOf(string name) => $"{Folder}/{name}.wav";
-        public static string[] Names => Array.ConvertAll(Recipes, r => r.Name);
+        public static string[] Names => Array.ConvertAll(Recipes, r => r.Name)
+            .Concat(new[] { DanceSongGenerator.Name }).ToArray();
 
         [MenuItem("JumpBit/시험용 곡 다시 만들기")]
         public static void GenerateAll()
         {
             foreach (var recipe in Recipes) Generate(recipe);
+            DanceSongGenerator.Generate();
         }
 
         static void Generate(Recipe r)
@@ -81,9 +78,9 @@ namespace JumpBit.EditorTools
             AssetDatabase.ImportAsset(PathOf(r.Name));
         }
 
-        static double Hz(int midi) => 440 * Math.Pow(2, (midi - 69) / 12.0);
+        internal static double Hz(int midi) => 440 * Math.Pow(2, (midi - 69) / 12.0);
 
-        static void Add(double[] mix, double start, double length, Func<double, double> wave)
+        internal static void Add(double[] mix, double start, double length, Func<double, double> wave)
         {
             int first = (int)Math.Round(start * Rate), count = (int)(length * Rate);
             for (int i = 0; i < count && first + i < mix.Length; i++)
@@ -93,7 +90,7 @@ namespace JumpBit.EditorTools
             }
         }
 
-        static void Write(double[] mix, string path)
+        internal static void Write(double[] mix, string path)
         {
             Directory.CreateDirectory(Folder);
             using var w = new BinaryWriter(File.Create(path));

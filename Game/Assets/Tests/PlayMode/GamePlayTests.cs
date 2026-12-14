@@ -206,21 +206,21 @@ public class GamePlayTests
         }
 
         yield return Step(6);
-        Assert.AreEqual("달리기", game.Chart.Title);
-        Assert.AreEqual("Run", game.Preview.clip.name, "고른 곡으로 미리듣기를 바꾼다");
-        Assert.AreEqual(33.75f, game.Preview.time, 0.5f);
+        Assert.AreEqual("두근두근", game.Chart.Title);
+        Assert.AreEqual("Heartbeat", game.Preview.clip.name, "고른 곡으로 미리듣기를 바꾼다");
+        Assert.AreEqual(29.09f, game.Preview.time, 0.5f);
         yield return Capture("0-select");
         yield return Step(6);
         Assert.AreEqual("첫 걸음", game.Chart.Title, "끝에서 처음으로 돌아간다");
         yield return Step(4);
-        Assert.AreEqual("달리기", game.Chart.Title, "처음에서 끝으로 돌아간다");
+        Assert.AreEqual("두근두근", game.Chart.Title, "처음에서 끝으로 돌아간다");
         Assert.AreEqual(GameState.Ready, game.State);
 
         yield return Step(5);
         Assert.AreEqual(GameState.Playing, game.State);
-        Assert.AreEqual("Run", game.Music.clip.name, "고른 곡의 음악을 튼다");
+        Assert.AreEqual("Heartbeat", game.Music.clip.name, "고른 곡의 음악을 튼다");
         Assert.IsFalse(game.Preview.isPlaying, "시작하면 미리듣기를 멈춘다");
-        Assert.AreEqual(137, game.Chart.Notes.Count);
+        Assert.AreEqual(124, game.Chart.Notes.Count);
     }
 
     [UnityTest, Timeout(120000)]
